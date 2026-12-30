@@ -12,7 +12,7 @@
 # UI web:    http://localhost:8080
 
 x-kafka-common: &kafka-common
-  image: apache/kafka:3.9.0
+  image: apache/kafka:4.4.0
   restart: unless-stopped
   healthcheck:
     test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
