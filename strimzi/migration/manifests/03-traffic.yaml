@@ -1,0 +1,80 @@
+# Tráfico continuo durante toda la migración (20 msg/s, acks=all, SCRAM).
+# Si la migración o un upgrade provoca indisponibilidad, se ve aquí:
+#   kubectl -n kafka logs -f deploy/traffic-producer    # una línea cada 5 s; errores si los hay
+#   ./strimzi/migration/scripts/kafka-cli.sh kafka-consumer-groups.sh --describe --group orders-consumers
+#
+# Los clientes se quedan en Kafka 3.9.1 a propósito: en la vida real, las
+# aplicaciones no se actualizan a la vez que el cluster.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: traffic-producer
+  namespace: kafka
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: traffic-producer }
+  template:
+    metadata:
+      labels: { app: traffic-producer }
+    spec:
+      containers:
+        - name: producer
+          image: quay.io/strimzi/kafka:0.45.1-kafka-3.9.1
+          env:
+            - name: SASL_JAAS
+              valueFrom:
+                secretKeyRef: { name: orders-app, key: sasl.jaas.config }
+          command: ["sh", "-c"]
+          args:
+            - |
+              cat > /tmp/client.properties <<EOF
+              bootstrap.servers=mig-kafka-bootstrap:9093
+              security.protocol=SASL_PLAINTEXT
+              sasl.mechanism=SCRAM-SHA-512
+              sasl.jaas.config=${SASL_JAAS}
+              acks=all
+              EOF
+              exec /opt/kafka/bin/kafka-producer-perf-test.sh --topic orders \
+                --num-records 1000000000 --throughput 20 --record-size 100 \
+                --producer.config /tmp/client.properties
+          resources:
+            requests: { memory: 192Mi, cpu: 50m }
+            limits: { memory: 384Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: traffic-consumer
+  namespace: kafka
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: traffic-consumer }
+  template:
+    metadata:
+      labels: { app: traffic-consumer }
+    spec:
+      containers:
+        - name: consumer
+          image: quay.io/strimzi/kafka:0.45.1-kafka-3.9.1
+          env:
+            - name: SASL_JAAS
+              valueFrom:
+                secretKeyRef: { name: orders-app, key: sasl.jaas.config }
+          command: ["sh", "-c"]
+          args:
+            - |
+              cat > /tmp/client.properties <<EOF
+              security.protocol=SASL_PLAINTEXT
+              sasl.mechanism=SCRAM-SHA-512
+              sasl.jaas.config=${SASL_JAAS}
+              EOF
+              # Los mensajes van a /dev/null; en el log solo quedan los errores.
+              exec /opt/kafka/bin/kafka-console-consumer.sh \
+                --bootstrap-server mig-kafka-bootstrap:9093 \
+                --consumer.config /tmp/client.properties \
+                --topic orders --group orders-consumers > /dev/null
+          resources:
+            requests: { memory: 192Mi, cpu: 50m }
+            limits: { memory: 384Mi }

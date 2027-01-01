@@ -1,0 +1,22 @@
+# Brokers del cluster (node.id 0, 1, 2 -> pods mig-broker-0..2).
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaNodePool
+metadata:
+  name: broker
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: mig
+spec:
+  replicas: 3
+  roles:
+    - broker
+  storage:
+    type: persistent-claim
+    size: 2Gi
+    deleteClaim: true
+  jvmOptions:
+    -Xms: 384m
+    -Xmx: 384m
+  resources:
+    requests: { memory: 640Mi, cpu: 100m }
+    limits: { memory: 768Mi }
