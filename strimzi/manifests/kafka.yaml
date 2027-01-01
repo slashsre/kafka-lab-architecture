@@ -1,0 +1,73 @@
+# Cluster Kafka gestionado por Strimzi (API kafka.strimzi.io/v1, Strimzi >= 1.0).
+#
+# Equivale al docker-compose.yml: 3 nodos KRaft en modo combinado
+# (broker + controller), RF=3, min ISR=2, sin auto-creación de topics.
+#
+# Diferencias que aporta el operador:
+#   - Los nodos se definen en un KafkaNodePool (kafka-nodepool.yaml), no aquí.
+#   - Los topics son recursos KafkaTopic (topics.yaml), no un script.
+#   - Cambiar este fichero y hacer `kubectl apply` dispara un rolling update
+#     controlado (un broker cada vez, sin romper min ISR) solo si hace falta.
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: kafka-lab
+  namespace: kafka
+spec:
+  kafka:
+    # Debe ser una versión soportada por el operador instalado
+    # (Strimzi 1.2.0: 4.2.0, 4.2.1, 4.3.0, 4.3.1). Si la quitas, usa la de por defecto.
+    version: 4.3.1
+    listeners:
+      # Dentro del cluster k8s: kafka-lab-kafka-bootstrap.kafka.svc:9092
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+      # Desde el host (tu portátil), vía NodePort + extraPortMappings de kind.
+      # Cada broker anuncia localhost:<puerto> igual que en docker-compose.
+      - name: external
+        port: 9094
+        type: nodeport
+        tls: false
+        configuration:
+          externalTrafficPolicy: Cluster
+          bootstrap:
+            nodePort: 32100
+          brokers:
+            - broker: 0
+              nodePort: 32000
+              advertisedHost: localhost
+              advertisedPort: 19092
+            - broker: 1
+              nodePort: 32001
+              advertisedHost: localhost
+              advertisedPort: 29092
+            - broker: 2
+              nodePort: 32002
+              advertisedHost: localhost
+              advertisedPort: 39092
+    # Rack awareness: cada broker recibe broker.rack = zona de su nodo k8s,
+    # y Kafka reparte las réplicas de cada partición entre zonas distintas.
+    rack:
+      topologyKey: topology.kubernetes.io/zone
+    config:
+      # Mismos valores por defecto que en docker-compose.yml
+      num.partitions: 3
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      unclean.leader.election.enable: false
+      auto.create.topics.enable: false
+      group.initial.rebalance.delay.ms: 0
+  entityOperator:
+    # Topic Operator: sincroniza recursos KafkaTopic -> topics reales.
+    topicOperator: {}
+    # User Operator: sincroniza KafkaUser -> usuarios/ACLs/cuotas.
+    userOperator: {}
+  # Kafka Exporter: métricas Prometheus de lag por consumer group y offsets por partición.
+  kafkaExporter:
+    topicRegex: ".*"
+    groupRegex: ".*"
