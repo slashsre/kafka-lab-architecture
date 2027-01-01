@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 .DS_Store
 .env
+strimzi/migration/.cache/
+strimzi/troubleshooting/.last-scenario
