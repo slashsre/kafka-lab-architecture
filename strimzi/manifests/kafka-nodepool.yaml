@@ -1,0 +1,48 @@
+# Pool de nodos del cluster kafka-lab.
+#
+# Un único pool con roles controller+broker (modo combinado), igual que los
+# 3 contenedores de docker-compose. En producción lo habitual es separar
+# controllers y brokers en dos pools distintos.
+#
+# Los pods se llaman kafka-lab-dual-role-0, -1 y -2 (node.id 0, 1 y 2).
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: dual-role
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: kafka-lab
+  annotations:
+    # Fija los node.id a 0-2 para que coincidan con los overrides de
+    # brokers del listener externo en kafka.yaml.
+    strimzi.io/next-node-ids: "[0-2]"
+spec:
+  replicas: 3
+  roles:
+    - controller
+    - broker
+  storage:
+    type: persistent-claim
+    size: 5Gi
+    # Borra los PVC si se borra el pool/cluster (es un laboratorio).
+    deleteClaim: true
+  resources:
+    requests:
+      memory: 1Gi
+      cpu: 250m
+    limits:
+      memory: 1536Mi
+  jvmOptions:
+    -Xms: 512m
+    -Xmx: 512m
+  template:
+    pod:
+      # Un broker por nodo k8s: la caída de un nodo solo tumba un broker.
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  strimzi.io/cluster: kafka-lab
+                  strimzi.io/pool-name: dual-role
+              topologyKey: kubernetes.io/hostname

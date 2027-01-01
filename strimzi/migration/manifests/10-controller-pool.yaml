@@ -1,0 +1,29 @@
+# Fase 1 de la migración: pool de controllers KRaft dedicados.
+# La migración de Strimzi exige controllers dedicados (no dual-role).
+# Se crean con node.id 3, 4, 5 -> pods mig-controller-3..5.
+#
+# Aplica este fichero e INMEDIATAMENTE anota el Kafka con strimzi.io/kraft=migration
+# (mientras tanto el operador registra errores: es lo esperado).
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaNodePool
+metadata:
+  name: controller
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: mig
+spec:
+  replicas: 3
+  roles:
+    - controller
+  storage:
+    type: persistent-claim
+    size: 1Gi
+    # Imprescindible para poder hacer rollback limpio: si quedan PVCs de
+    # controllers de un intento anterior, la siguiente migración falla.
+    deleteClaim: true
+  jvmOptions:
+    -Xms: 256m
+    -Xmx: 256m
+  resources:
+    requests: { memory: 448Mi, cpu: 100m }
+    limits: { memory: 512Mi }

@@ -1,0 +1,34 @@
+# Cluster kind para el laboratorio Strimzi.
+#
+# - 1 control-plane + 3 workers. Cada worker simula una zona (rack) distinta,
+#   así cada broker cae en un "nodo físico" diferente y podemos simular la
+#   caída de un nodo con `docker pause kafka-lab-worker2`.
+# - Los puertos del host son los MISMOS que en docker-compose, de modo que
+#   scripts/producer.py y scripts/consumer.py funcionan sin cambios.
+#   (No levantes los dos laboratorios a la vez: chocarían los puertos.)
+#
+#   host:19092 -> nodePort 32000 -> broker 0
+#   host:29092 -> nodePort 32001 -> broker 1
+#   host:39092 -> nodePort 32002 -> broker 2
+#   host:9092  -> nodePort 32100 -> bootstrap (cualquier broker)
+#   host:8080  -> nodePort 30080 -> Kafka UI
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: kafka-lab
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - { containerPort: 32000, hostPort: 19092, protocol: TCP }
+      - { containerPort: 32001, hostPort: 29092, protocol: TCP }
+      - { containerPort: 32002, hostPort: 39092, protocol: TCP }
+      - { containerPort: 32100, hostPort: 9092, protocol: TCP }
+      - { containerPort: 30080, hostPort: 8080, protocol: TCP }
+  - role: worker
+    labels:
+      topology.kubernetes.io/zone: zone-a
+  - role: worker
+    labels:
+      topology.kubernetes.io/zone: zone-b
+  - role: worker
+    labels:
+      topology.kubernetes.io/zone: zone-c
